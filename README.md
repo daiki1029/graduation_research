@@ -1,13 +1,21 @@
 # graduation_research
-卒業研究のソースコード
 
-各プログラムは独立した `main()` を持つ単体のC++ファイルで、`src/` 配下にまとまっている。
-エディタはCursorでもVSCodeでもいい。
+卒業研究のソースコード。背景画像と被写体画像をアルファブレンドで合成し、その合成画像に対して周波数スペクトル解析(DFT/DCT)を行うことで、被写体のブレ(動き)方向をブロック単位で推定・可視化する実験群。
+
+各プログラムは共通のエントリーポイント(main.py等)を持たず、`src/` 配下にそれぞれ独立した `main()` を持つ単体のC++ファイルとしてまとまっている。エディタはCursorでもVSCodeでもいい。
+
+## 研究の処理の流れ
+
+1. **画像合成**: 背景画像・オブジェクト画像(バイク)・オブジェクト拡大画像をBMPで読み込み、一次元フィルタ係数から合成の重み(アルファ値)を算出してアルファブレンドで合成する。合成結果はRGBからYCbCr(YUV 4:2:0)へ変換して出力する。
+2. **スペクトル解析**: 合成画像(または対象画像)に離散フーリエ変換(DFT)/離散コサイン変換(DCT)を適用し、周波数スペクトルへ変換する。
+3. **ブロック単位の角度推定**: スペクトルを64×64ブロックに分割し、各ブロックを10度刻みで回転させながらブロック内の総和が最大となる角度を探索する。この角度が、被写体の動き(ブレ)方向の推定値に対応する。
+4. **可視化**: 推定した角度や64px境界のブロック区切り線を画像上に描画し、YUView等で確認できる形式で出力する。
+5. **付随実験**: Boy_and_Toys動画像に対してアフィン変換(回転)を適用し、変換前後でのスペクトル変化などを別途検証する(`affine_transformation.cpp`)。
 
 ## ディレクトリ構成
 ```
 .
-├── src/     ソースコード(.cpp)
+├── src/     ソースコード(.cpp) — 各ファイルが独立した実験プログラム
 ├── images/  入力画像(.bmp / .yuv)
 ├── output/  実行結果の出力先(.yuv)
 └── docs/    卒業論文(.pdf)
@@ -35,14 +43,20 @@ Macbookの場合、RGB画像は他のソフトを使用しないと見ること�
 
 | ファイル | 内容 |
 | --- | --- |
-| `src/main.cpp` | 背景画像・バイク画像・バイク拡大画像を合成し、合成画像とスペクトル線付き画像を出力 |
-| `src/coefficient_determination.cpp` | 背景・バイク画像から合成係数を決定 |
-| `src/affine_coefficient_value.cpp` | 背景画像に対するアフィン変換係数の算出 |
-| `src/affine_transformation.cpp` | Boy_and_Toys動画像にアフィン変換(回転)を適用 |
-| `src/spectre-dct.cpp` | Boy_and_Toys動画像のDCTスペクトルを算出(1ブロック) |
-| `src/spectre-dct-1block.cpp` | AI生成画像のDCTスペクトルを算出(1ブロック) |
-| `src/spectre-dct-64block.cpp` | 画像のDCTスペクトルを64ブロック単位で算出 |
-| `src/spectre-dft.cpp` | Boy_and_Toys動画像のDFTスペクトルを算出(1ブロック) |
-| `src/spectre-dft-64block.cpp` | 画像のDFTスペクトルを64ブロック単位で算出 |
+| `src/main.cpp` | 背景・バイク・バイク拡大画像を合成し、合成画像・ブロック境界線付きのバイク拡大画像・スペクトル線付き画像を出力する一連のパイプライン本体 |
+| `src/coefficient_determination.cpp` | 背景・バイク画像から、DFTスペクトルの角度推定を含む合成係数を決定する実験 |
+| `src/affine_coefficient_value.cpp` | 背景画像単体に対するアフィン変換係数の算出 |
+| `src/affine_transformation.cpp` | Boy_and_Toys動画像にアフィン変換(回転)を適用する実験 |
+| `src/spectre-dct.cpp` | Boy_and_Toys動画像のDCTスペクトルを算出(720×720、1ブロック) |
+| `src/spectre-dct-1block.cpp` | AI生成画像(`ai_image.bmp`)のDCTスペクトルを算出(1ブロック) |
+| `src/spectre-dct-64block.cpp` | 画像のDCTスペクトルを64×64ブロック単位で算出し、ブロックごとの角度推定を行う |
+| `src/spectre-dft.cpp` | Boy_and_Toys動画像のDFTスペクトルを算出(720×720、1ブロック) |
+| `src/spectre-dft-64block.cpp` | 画像のDFTスペクトルを64×64ブロック単位で算出し、ブロックごとの角度推定を行う |
 
-なお、Boy_and_Toysは学校の有料動画像であるため、リポジトリには含まれていない(`images/Boy_and_Toys30p.yuv` に自分で配置する必要がある)。代わりにAIで生成してもらった画像(`ai_image.bmp` など)を一部プログラムで利用している。
+各ファイルの解像度は主に PH=480, PW=720(`spectre-dct.cpp` / `spectre-dft.cpp` のみ 720×720)。
+
+## 入出力ファイルについて
+
+- `images/` の `.bmp` は各プログラムの入力画像、`Boy_and_Toys30p.yuv` は学校の有料動画像のため**リポジトリには含まれていない**。実行する場合は自分で `images/Boy_and_Toys30p.yuv` に配置する必要がある。代わりにAIで生成してもらった画像(`ai_image.bmp`、`slant_line_ai_image.bmp`)を一部プログラムで利用している。
+- `output/` に出力される `.yuv` はYCbCr(YUV 4:2:0)形式で、YUViewでの確認を想定している(ファイル名が「消す」「消す予定」で始まるものは中間確認用のデバッグ出力)。RGBのまま出力されるファイルはYUViewでは正しく表示できない。
+- 詳細な理論・実験結果は `docs/卒業論文.pdf` を参照。
