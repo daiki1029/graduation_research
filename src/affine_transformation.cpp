@@ -19,14 +19,14 @@ int main()
 
     int x = 0, y = 0, pic = 0;
 
-    FILE *fp_in1 = fopen("Boy_and_Toys30p.yuv", "rb");
+    FILE *fp_in1 = fopen("../images/Boy_and_Toys30p.yuv", "rb");
     if (fp_in1 == NULL)
     {
         printf("インプットエラー1\n");
         return -1;
     }
 
-    FILE *fp_out1 = fopen("回転60度_boy_and_toys.yuv", "wb");
+    FILE *fp_out1 = fopen("../output/回転60度_boy_and_toys.yuv", "wb");
     if (fp_out1 == NULL)
     {
         printf("アウトプットエラー1\n");

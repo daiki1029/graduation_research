@@ -1,0 +1,7 @@
+.DS_Store
+
+# Build artifacts
+*.o
+*.out
+a.out
+output.txt

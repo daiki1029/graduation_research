@@ -64,14 +64,14 @@ int main()
 
     int x = 0, y = 0, pic = 0;
 
-    FILE *fp_in1 = fopen("ai_image.bmp", "rb");
+    FILE *fp_in1 = fopen("../images/ai_image.bmp", "rb");
     if (fp_in1 == NULL)
     {
         printf("インプットエラー1\n");
         return -1;
     }
 
-    FILE *fp_out1 = fopen("ai_image_1block.yuv", "wb");
+    FILE *fp_out1 = fopen("../output/ai_image_1block.yuv", "wb");
     if (fp_out1 == NULL)
     {
         printf("アウトプットエラー1\n");

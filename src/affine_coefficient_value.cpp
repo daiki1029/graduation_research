@@ -66,14 +66,14 @@ int main()
 
     int x = 0, y = 0, pic = 0;
 
-    FILE *fp_in1 = fopen("背景画像.bmp", "rb");
+    FILE *fp_in1 = fopen("../images/背景画像.bmp", "rb");
     if (fp_in1 == NULL)
     {
         printf("インプットエラー1\n");
         return -1;
     }
 
-    FILE *fp_out1 = fopen("消す.yuv", "wb");
+    FILE *fp_out1 = fopen("../output/消す.yuv", "wb");
     if (fp_out1 == NULL)
     {
         printf("アウトプットエラー1\n");

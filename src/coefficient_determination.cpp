@@ -66,42 +66,42 @@ int main()
 
     int x = 0, y = 0, pic = 0;
 
-    FILE *fp_in1 = fopen("slant_line_ai_image.bmp", "rb");
+    FILE *fp_in1 = fopen("../images/背景画像.bmp", "rb");
     if (fp_in1 == NULL)
     {
         printf("インプットエラー1\n");
         return -1;
     }
 
-    FILE *fp_in2 = fopen("バイク画像.bmp", "rb");
+    FILE *fp_in2 = fopen("../images/バイク画像.bmp", "rb");
     if (fp_in2 == NULL)
     {
         printf("インプットエラー2\n");
         return -1;
     }
 
-    FILE *fp_in3 = fopen("slant_line_ai_image.bmp", "rb");
+    FILE *fp_in3 = fopen("../images/バイク拡大画像.bmp", "rb");
     if (fp_in3 == NULL)
     {
         printf("インプットエラー3\n");
         return -1;
     }
 
-    FILE *fp_out1 = fopen("消す予定1.yuv", "wb");
+    FILE *fp_out1 = fopen("../output/バイク係数-1.yuv", "wb");
     if (fp_out1 == NULL)
     {
         printf("アウトプットエラー1\n");
         return -1;
     }
 
-    FILE *fp_out2 = fopen("slant_line_ai_image_64block.yuv", "wb");
+    FILE *fp_out2 = fopen("../output/消す1.yuv", "wb");
     if (fp_out2 == NULL)
     {
         printf("アウトプットエラー2\n");
         return -1;
     }
 
-    FILE *fp_out3 = fopen("slant_line_ai_image_dct_result_64block.yuv", "wb");
+    FILE *fp_out3 = fopen("../output/消す2.yuv", "wb");
     if (fp_out3 == NULL)
     {
         printf("アウトプットエラー3\n");
@@ -109,7 +109,7 @@ int main()
     }
 
     // fp_out4はRGBのままのためYUViewで表示できない
-    FILE *fp_out4 = fopen("消す予定3.yuv", "wb");
+    FILE *fp_out4 = fopen("../output/消す3.yuv", "wb");
     if (fp_out4 == NULL)
     {
         printf("アウトプットエラー4\n");
@@ -208,33 +208,29 @@ int main()
     const int blockSize = 64;
     const int normalization = 32;
 
-    static double dct_result[PH + 64][PW + 64] = {0}; // 画像全体のDCT結果を保持
-    double dct_filter[blockSize + 64][blockSize + 64] = {0};
-    static double Y2[PH + 64][PW + 64] = {0};
+    static complex<double> dft_filter[blockSize + 64][blockSize + 64] = {{0, 0}};
+    static complex<double> Y2[PH + 64][PW + 64] = {{0, 0}};
 
     int i, j, u, v = 0;
-    double coeff = 0;
+    static complex<double> coeff = 0;
 
-    // cos変換の係数
+    // 離散フーリエ変換のフィルタ係数計算
     for (int u = 0; u < blockSize; u++)
     {
         for (int x = 0; x < blockSize; x++)
         {
-            dct_filter[u][x] += cos(((2 * x + 1) * u * M_PI) / (2.0 * blockSize));
-            if (u == 0)
-            {
-                dct_filter[u][x] *= sqrt(2.0) / 2.0;
-            }
+            double angle = 2 * M_PI * u * x / blockSize;
+            dft_filter[u][x] = std::complex<double>(cos(angle), sin(angle));
         }
     }
 
-    // cos変換
-    for (y = 0; y < PH; y += blockSize)
+    // フーリエ変換の適用
+    for (int y = 0; y < PH; y += blockSize)
     {
-        for (x = 0; x < PW; x += blockSize)
+        for (int x = 0; x < PW; x += blockSize)
         {
 
-            // 水平方向フィルター適応
+            // 水平方向フィルター適用
             for (j = 0; j < blockSize; j++)
             {
                 for (u = 0; u < blockSize; u++)
@@ -242,13 +238,13 @@ int main()
                     coeff = 0;
                     for (i = 0; i < blockSize; i++)
                     {
-                        coeff += dct_filter[u][i] * Y1[y + j][x + i];
-                        Y2[y + j][x + u] = coeff * 1000;
+                        coeff += dft_filter[u][i] * std::complex<double>(Y1[y + j][x + i], 0);
+                        Y2[y + j][x + u] = coeff;
                     }
                 }
             }
 
-            // 垂直方向フィルター適応
+            // 垂直方向フィルター適用
             for (i = 0; i < blockSize; i++)
             {
                 for (v = 0; v < blockSize; v++)
@@ -256,10 +252,53 @@ int main()
                     coeff = 0;
                     for (j = 0; j < blockSize; j++)
                     {
-                        coeff += dct_filter[v][j] * Y2[y + j][x + i];
-                        Y1[y + v][x + i] = coeff / 1000.0;
-                        Y1[y + v][x + i] = std::abs(Y1[y + v][x + i]) / normalization;
+                        coeff += dft_filter[v][j] * Y2[y + j][x + i];
+                        Y1[y + v][x + i] = std::abs(coeff) / normalization;
                     }
+                }
+            }
+        }
+    }
+
+    // ファイル出力用の象限操作
+    for (int by = 0; by < PH; by += blockSize)
+    {
+        for (int bx = 0; bx < PW; bx += blockSize)
+        {
+
+            double block[blockSize][blockSize];
+
+            for (int y = 0; y < blockSize; y++)
+            {
+                for (int x = 0; x < blockSize; x++)
+                {
+                    block[y][x] = Y1[by + y][bx + x];
+                }
+            }
+
+            // 第1象限 <-> 第3象限
+            for (int y = 0; y < 32; y++)
+            {
+                for (int x = 32; x < 64; x++)
+                {
+                    swap(block[y][x], block[y + 32][x - 32]);
+                }
+            }
+
+            // 第2象限と第4象限を入れ替え
+            for (int y = 0; y < 32; y++)
+            {
+                for (int x = 0; x < 32; x++)
+                {
+                    swap(block[y][x], block[y + 32][x + 32]);
+                }
+            }
+
+            for (int y = 0; y < blockSize; y++)
+            {
+                for (int x = 0; x < blockSize; x++)
+                {
+                    Y1[by + y][bx + x] = block[y][x];
                 }
             }
         }
@@ -280,6 +319,13 @@ int main()
     double degre = 0;
     double vertical_degre = 0;
     double valueRatio = 0.0;
+
+    cout << "どのブロックのブレを参照しますか？\n";
+    cout << "Y座標を入力してください: ";
+    cin >> ref_y;
+    cout << "X座標を入力してください: ";
+    cin >> ref_x;
+    cout << " " << endl;
 
     const int maskWidth = 3;
     const int maskHeight = 64;
@@ -305,18 +351,18 @@ int main()
                 }
             }
 
-            // 左上を 0 にする
-            int center = 0;
-            for (int y = 0; y <= 5; y++)
+            // 真ん中の 5×5 ブロックを 0 にする
+            int center = blockSize / 2;
+            for (int y = center - 2; y <= center + 2; y++)
             {
-                for (int x = 0; x <= 5; x++)
+                for (int x = center - 2; x <= center + 2; x++)
                 {
                     block[y][x] = 0; // 値を 0 に設定
                 }
             }
 
             // 10度ごとに回転させて最もブロックの和が大きい角度を見つける
-            for (int angle = 0; angle < 100; angle += 10)
+            for (int angle = 0; angle < 180; angle += 10)
             {
                 double rotatedBlock[blockSize][blockSize] = {0};
                 double sum = 0;
@@ -325,8 +371,8 @@ int main()
                 double radians = angle * M_PI / 180.0;
                 double cosA = cos(radians);
                 double sinA = sin(radians);
-                int cx = 0;
-                int cy = 0;
+                int cx = blockSize / 2;
+                int cy = blockSize / 2;
 
                 for (int y = 0; y < blockSize; y++)
                 {
@@ -350,9 +396,9 @@ int main()
                 // マスクと重なっている部分の値を取得して和を計算
                 for (int y = 0; y < maskHeight; ++y)
                 {
-                    for (int x = 0; x <= 3; ++x)
+                    for (int x = -maskWidth / 2; x <= maskWidth / 2; ++x)
                     {
-                        int maskX = x; // マスクの中心を基準にx座標を取得
+                        int maskX = blockSize / 2 + x; // マスクの中心を基準にx座標を取得
                         int maskY = y;
                         if (maskX >= 0 && maskX < blockSize && maskY >= 0 && maskY < blockSize)
                         {
@@ -361,7 +407,11 @@ int main()
                         }
                     }
                 }
-                cout << angle << "度の時、" << sum << endl;
+
+                if ((by / blockSize) == ref_y && (bx / blockSize) == ref_x)
+                {
+                    cout << angle << "度の時、" << sum << endl;
+                }
             }
 
             for (int i = 0; i < 18; ++i)
@@ -373,18 +423,31 @@ int main()
                 }
             }
 
-            std::cout << endl
-                      << "Best angle for block at (" << by / blockSize << ", " << bx / blockSize << "): "
-                      << bestAngle << " degrees with sum: " << maxSum << std::endl
-                      << "よって、オブジェクトを" << bestAngle << "度方向にブラします" << std::endl
-                      << "---------------------------------------------------" << std::endl;
+            if ((by / blockSize) == ref_y && (bx / blockSize) == ref_x)
+            {
+                std::cout << endl
+                          << "Best angle for block at (" << by / blockSize << ", " << bx / blockSize << "): "
+                          << bestAngle << " degrees with sum: " << maxSum << std::endl
+                          << "よって、オブジェクトを" << bestAngle << "度方向にブラします" << std::endl;
+
+                degre = (bestAngle == 0) ? 180 : bestAngle; // 0の場合に180度加算
+
+                // 垂直角度を計算
+                int index_vd = (bestAngle / 10 < 9) ? (bestAngle / 10 + 9) : (bestAngle / 10 - 9);
+                vertical_degre = eachSum[index_vd];
+
+                std::cout << "垂直の角度は" << index_vd * 10 << "度です。 値は" << vertical_degre << "です。" << std::endl;
+
+                valueRatio = maxSum / vertical_degre;
+                cout << "垂直の値との比率は" << valueRatio << "です" << endl;
+            }
         }
     }
 
     //------------------画像合成----------------------------
 
     // 一次元水平フィルター作成
-    int length = 5;
+    int length = valueRatio * 1;
     // valueRatio * 30000000;
 
     for (int i = 0; i < length; i++)
@@ -497,9 +560,9 @@ int main()
     {
         for (x = 8; x < PW + 8; x++)
         {
-            R4[y][x] = (R2[y][x] * 255 + R1[y][x] * (255 - A2[y][x]) + 128) / 255;
-            G4[y][x] = (G2[y][x] * 255 + G1[y][x] * (255 - A2[y][x]) + 128) / 255;
-            B4[y][x] = (B2[y][x] * 255 + B1[y][x] * (255 - A2[y][x]) + 128) / 255;
+            R4[y][x] = R2[y][x];
+            G4[y][x] = G2[y][x];
+            B4[y][x] = B2[y][x];
         }
     }
 
@@ -662,7 +725,14 @@ int main()
                 pic = 0;
             else if (pic > 255)
                 pic = 255;
-            fputc((unsigned char)128, fp_out3);
+            if (x % 32 == 0 || y % 32 == 0)
+            {
+                fputc((unsigned char)0, fp_out3);
+            }
+            else
+            {
+                fputc((unsigned char)128, fp_out3);
+            }
         }
     }
 
@@ -732,3 +802,21 @@ int main()
     fclose(fp_out3);
     fclose(fp_out4);
 }
+
+/*
+satoudaiki@satoudaikinoMacBook-Pro graduation_thesis % cd "/Users/satoudaiki/source/graduation_thesis/" && g++ main.cpp -o main && "/Users/satoudaiki/source/graduation_thesis/"main > output.txt
+ディレクトリ移動 & main.cppをコンパイルしてmainファイルを作成 & mainを実行 & コンソールの中身をテキストファイルに書き込み
+*/
+
+/*
+YUView と Code Runnerをインストール
+YCbCrのYUVファイルはYUV Viewで開ける。
+設定方法は
+>set height 480
+>set wide 720
+>set chr~~ 420
+*/
+
+/*
+shift + option + f　でコード整理
+*/

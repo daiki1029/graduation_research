@@ -23,14 +23,14 @@ int main()
 
     int x = 0, y = 0, pic = 0;
 
-    FILE *fp_in1 = fopen("Boy_and_Toys30p.yuv", "rb");
+    FILE *fp_in1 = fopen("../images/Boy_and_Toys30p.yuv", "rb");
     if (fp_in1 == NULL)
     {
         printf("インプットエラー1\n");
         return -1;
     }
 
-    FILE *fp_out1 = fopen("boy_and_toys_dft_result.yuv", "wb");
+    FILE *fp_out1 = fopen("../output/boy_and_toys_dct_result.yuv", "wb");
     if (fp_out1 == NULL)
     {
         printf("アウトプットエラー1\n");
@@ -74,67 +74,54 @@ int main()
     const int blockSize = 720;
     const int normalization = 32;
 
-    static complex<double> dft_filter[blockSize + 64][blockSize + 64] = {{0, 0}};
-    static complex<double> Y2[PH + 64][PW + 64] = {{0, 0}};
+
+    static double dct_result[PH][PW] = { 0 };  // 画像全体のDCT結果を保持
+    double dct_filter[blockSize][blockSize] = { 0 };
+    static double Y2[PH][PW] = { 0 };
 
     int i, j, u, v = 0;
-    static complex<double> coeff = 0;
+    double coeff = 0;
 
-    // 離散フーリエ変換のフィルタ係数計算
-    for (int u = 0; u < blockSize; u++)
-    {
-        for (int x = 0; x < blockSize; x++)
-        {
-            double angle = 2 * M_PI * u * x / blockSize;
-            dft_filter[u][x] = std::complex<double>(cos(angle), sin(angle));
+
+    //cos変換の係数
+    for (int u = 0; u < blockSize; u++) {
+        for (int x = 0; x < blockSize; x++) {
+            dct_filter[u][x] += cos(((2 * x + 1) * u * M_PI) / (2.0 * blockSize));
+            if (u == 0) {
+                dct_filter[u][x] *= sqrt(2.0) / 2.0;
+            }
         }
     }
 
-    // フーリエ変換の適用
-    for (int y = 0; y < PH; y += blockSize)
-    {
-        for (int x = 0; x < PW; x += blockSize)
-        {
+    //cos変換
+    for (y = 0; y < PH; y += blockSize) {
+        for (x = 0; x < PW; x += blockSize) {
 
-            // 水平方向フィルター適用
-            for (j = 0; j < blockSize; j++)
-            {
-                for (u = 0; u < blockSize; u++)
-                {
+
+            //水平方向フィルター適応
+            for (j = 0; j < blockSize; j++) {
+                for (u = 0; u < blockSize; u++) {
                     coeff = 0;
-                    for (i = 0; i < blockSize; i++)
-                    {
-                        coeff += dft_filter[u][i] * std::complex<double>(Y1[y + j][x + i], 0);
-                        Y2[y + j][x + u] = coeff;
+                    for (i = 0; i < blockSize; i++) {
+                        coeff += dct_filter[u][i] * Y1[y + j][x + i];
+                        Y2[y + j][x + u] = coeff * 1000;
                     }
                 }
             }
 
-            // 垂直方向フィルター適用
-            for (i = 0; i < blockSize; i++)
-            {
-                for (v = 0; v < blockSize; v++)
-                {
+            //垂直方向フィルター適応
+            for (i = 0; i < blockSize; i++) {
+                for (v = 0; v < blockSize; v++) {
                     coeff = 0;
-                    for (j = 0; j < blockSize; j++)
-                    {
-                        coeff += dft_filter[v][j] * Y2[y + j][x + i];
-                        Y1[y + v][x + i] = std::abs(coeff) / normalization;
+                    for (j = 0; j < blockSize; j++) {
+                        coeff += dct_filter[v][j] * Y2[y + j][x + i];
+                        Y1[y + v][x + i] = coeff / 1000.0;
+                        Y1[y + v][x + i] = std::abs(Y1[y + v][x + i]) / normalization;
                     }
                 }
             }
-        }
-    }
-     // 象限の入れ替え処理
-    for (int y = 0; y < 720 / 2; y++)
-    {
-        for (int x = 0; x < 720 / 2; x++)
-        {
-            // 第1象限 (左上) と第3象限 (右下) の入れ替え
-            swap(Y1[y][x], Y1[y + 720 / 2][x + 720 / 2]);
 
-            // 第2象限 (右上) と第4象限 (左下) の入れ替え
-            swap(Y1[y][x + 720 / 2], Y1[y + 720 / 2][x]);
+
         }
     }
 
