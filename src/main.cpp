@@ -66,55 +66,49 @@ int main()
 
     int x = 0, y = 0, pic = 0;
 
-    FILE *fp_in1 = fopen("slant_line_ai_image.bmp", "rb");
+    FILE *fp_in1 = fopen("../images/背景画像.bmp", "rb");
     if (fp_in1 == NULL)
     {
         printf("インプットエラー1\n");
         return -1;
     }
 
-    FILE *fp_in2 = fopen("バイク画像.bmp", "rb");
+    FILE *fp_in2 = fopen("../images/バイク画像.bmp", "rb");
     if (fp_in2 == NULL)
     {
         printf("インプットエラー2\n");
         return -1;
     }
 
-    FILE *fp_in3 = fopen("slant_line_ai_image.bmp", "rb");
+    FILE *fp_in3 = fopen("../images/バイク拡大画像.bmp", "rb");
     if (fp_in3 == NULL)
     {
         printf("インプットエラー3\n");
         return -1;
     }
 
-    FILE *fp_out1 = fopen("消す予定1.yuv", "wb");
+    FILE *fp_out1 = fopen("../output/合成画像.yuv", "wb");
     if (fp_out1 == NULL)
     {
         printf("アウトプットエラー1\n");
         return -1;
     }
 
-    FILE *fp_out2 = fopen("slant_line_ai_image_64block.yuv", "wb");
+    FILE *fp_out2 = fopen("../output/線付きバイク拡大画像.yuv", "wb");
     if (fp_out2 == NULL)
     {
         printf("アウトプットエラー2\n");
         return -1;
     }
 
-    FILE *fp_out3 = fopen("slant_line_ai_image_dft_result_64block.yuv", "wb");
+    FILE *fp_out3 = fopen("../output/線付きスペクトル画像.yuv", "wb");
     if (fp_out3 == NULL)
     {
         printf("アウトプットエラー3\n");
         return -1;
     }
 
-    // fp_out4はRGBのままのためYUViewで表示できない
-    FILE *fp_out4 = fopen("消す予定3.yuv", "wb");
-    if (fp_out4 == NULL)
-    {
-        printf("アウトプットエラー4\n");
-        return -1;
-    }
+
 
     //------------------背景画像入力----------------------------
 
@@ -320,6 +314,13 @@ int main()
     double vertical_degre = 0;
     double valueRatio = 0.0;
 
+    cout << "どのブロックのブレを参照しますか？\n";
+    cout << "Y座標を入力してください: ";
+    cin >> ref_y;
+    cout << "X座標を入力してください: ";
+    cin >> ref_x;
+    cout << " " << endl;
+
     const int maskWidth = 3;
     const int maskHeight = 64;
 
@@ -400,7 +401,11 @@ int main()
                         }
                     }
                 }
-                cout << angle << "度の時、" << sum << endl;
+
+                if ((by / blockSize) == ref_y && (bx / blockSize) == ref_x)
+                {
+                    cout << angle << "度の時、" << sum << endl;
+                }
             }
 
             for (int i = 0; i < 18; ++i)
@@ -412,11 +417,24 @@ int main()
                 }
             }
 
-            std::cout << endl
-                      << "Best angle for block at (" << by / blockSize << ", " << bx / blockSize << "): "
-                      << bestAngle << " degrees with sum: " << maxSum << std::endl
-                      << "よって、オブジェクトを" << bestAngle << "度方向にブラします" << std::endl
-                      << "---------------------------------------------------" << std::endl;
+            if ((by / blockSize) == ref_y && (bx / blockSize) == ref_x)
+            {
+                std::cout << endl
+                          << "Best angle for block at (" << by / blockSize << ", " << bx / blockSize << "): "
+                          << bestAngle << " degrees with sum: " << maxSum << std::endl
+                          << "よって、オブジェクトを" << bestAngle << "度方向にブラします" << std::endl;
+
+                degre = (bestAngle == 0) ? 180 : bestAngle; // 0の場合に180度加算
+
+                // 垂直角度を計算
+                int index_vd = (bestAngle / 10 < 9) ? (bestAngle / 10 + 9) : (bestAngle / 10 - 9);
+                vertical_degre = eachSum[index_vd];
+
+                std::cout << "垂直の角度は" << index_vd * 10 << "度です。 値は" << vertical_degre << "です。" << std::endl;
+
+                valueRatio = maxSum / vertical_degre;
+                cout << "垂直の値との比率は" << valueRatio << "です" << endl;
+            }
         }
     }
 
@@ -701,7 +719,14 @@ int main()
                 pic = 0;
             else if (pic > 255)
                 pic = 255;
-            fputc((unsigned char)128, fp_out3);
+            if (x % 32 == 0 || y % 32 == 0)
+            {
+                fputc((unsigned char)0, fp_out3);
+            }
+            else
+            {
+                fputc((unsigned char)128, fp_out3);
+            }
         }
     }
 
@@ -718,50 +743,6 @@ int main()
         }
     }
 
-    //------------------元画像チェック----------------------------
-
-    for (y = 8; y < PH + 8; y++)
-    {
-        for (x = 8; x < PW + 8; x++)
-        {
-            int pic = R1[y][x];
-            if (pic < 0)
-                pic = 0;
-            else if (pic > 255)
-                pic = 255;
-
-            fputc((unsigned char)pic, fp_out4);
-        }
-    }
-
-    for (y = 8; y < PH + 8; y++)
-    {
-        for (x = 8; x < PW + 8; x++)
-        {
-            int pic = G1[y][x];
-            if (pic < 0)
-                pic = 0;
-            else if (pic > 255)
-                pic = 255;
-
-            fputc((unsigned char)pic, fp_out4);
-        }
-    }
-
-    for (y = 8; y < PH + 8; y++)
-    {
-        for (x = 8; x < PW + 8; x++)
-        {
-            int pic = B1[y][x];
-            if (pic < 0)
-                pic = 0;
-            else if (pic > 255)
-                pic = 255;
-
-            fputc((unsigned char)pic, fp_out4);
-        }
-    }
-
     fclose(fp_in1);
     fclose(fp_in2);
     fclose(fp_in3);
@@ -769,5 +750,22 @@ int main()
     fclose(fp_out1);
     fclose(fp_out2);
     fclose(fp_out3);
-    fclose(fp_out4);
 }
+
+/*
+satoudaiki@satoudaikinoMacBook-Pro graduation_thesis % cd "/Users/satoudaiki/source/graduation_thesis/" && g++ main.cpp -o main && "/Users/satoudaiki/source/graduation_thesis/"main > output.txt
+ディレクトリ移動 & main.cppをコンパイルしてmainファイルを作成 & mainを実行 & コンソールの中身をテキストファイルに書き込み
+*/
+
+/*
+YUView と Code Runnerをインストール
+YCbCrのYUVファイルはYUV Viewで開ける。
+設定方法は
+>set height 480
+>set wide 720
+>set chr~~ 420
+*/
+
+/*
+shift + option + f　でコード整理
+*/
